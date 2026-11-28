@@ -10,10 +10,10 @@ exploring acoustics and musical theory, and investigating the patterns that give
 - Mathematical sequence generation, blending, scale quantization, and Euclidean rhythms.
 - Multitrack Composer and Piano Roll with local persistence, undo and redo, and sequenced playback.
 - Microtonal frequency preservation, single-staff notation, piano grand staff, and guitar, bass, and ukulele tablature.
-- Shared composition playback from Notation, with a synchronized piano cursor, measure navigation, and Follow Playback.
+- Shared composition playback from Notation, with synchronized Standard, Tablature and Piano cursors, measure navigation, and Follow Playback.
+- Source-note selection across notation and Piano Roll, including unplayable tablature diagnostics.
 
-The current app runs in a browser. Synchronization for Standard Notation and Tablature is
-next. File exchange, musical analysis, experiment records, realistic instruments, and Tauri
+The current app runs in a browser. Stage 11E is complete. Interactive Score Editing (11F) is next. File exchange, musical analysis, experiment records, realistic instruments, and Tauri
 packaging remain planned. See the [roadmap](docs/roadmap.md).
 
 ## Run locally

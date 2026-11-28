@@ -17,7 +17,7 @@ layout, APIs, file formats, and technology choices require an approved feature p
 | Instrument Core | Partial, expanded in 15 | String tunings and physical fingering constraints live in [core/notation](../src/core/notation). General instrument ranges, capabilities, and playable articulations are future scope. |
 | Audio Engine | Implemented, expanded in 15 | [AudioEngine](../src/engines/audio/AudioEngine.ts) wraps Tone.js for synthetic preview, envelopes, gain, and limiting. Realistic instrument rendering is planned. |
 | Sequencer | Implemented, expanded in 11D | [Sequencer](../src/engines/audio/Sequencer.ts) schedules a composition snapshot with audio-context lookahead and per-event voice leases, applies the track mix and derives playback position from the audio clock. |
-| Notation Engine | Implemented through 11D | [Notation adapters](../src/engines/notation) consume shared prepared score data and render single-staff notation, piano grand staff, or tablature with VexFlow. Standard and Tablature synchronization remains stage 11E, and interactive editing remains stage 11F. |
+| Notation Engine | Implemented through 11E | [Notation adapters](../src/engines/notation) consume shared prepared score data and render single-staff notation, piano grand staff, or tablature with VexFlow. Standard and Tablature share preparation, project playback time through their own layouts, and resolve selection by canonical source ID. Interactive editing remains stage 11F. |
 | Import/Export Engine | Planned, 12 | Validate and translate external data at the boundary, reporting unsupported fields and precision loss. A lab-to-Composer transfer already exists inside the application. |
 | Storage Engine | Partial capability, dedicated work planned in 12 | [Composition store](../src/stores/composition.store.ts) currently persists a versioned composition and selected track using Zustand browser storage. Project files, validated recovery, and migration are future scope. |
 | Experiment Engine | Planned, 14 | Capture inputs and versions, run or reproduce a documented protocol, and record measurements and artifacts. Current generators expose deterministic starting parameters. |
@@ -52,9 +52,10 @@ layout, APIs, file formats, and technology choices require an approved feature p
 4. Transport starts the Sequencer from a snapshot of the composition. The Sequencer converts
    beats to audio time using tempo and applies mute and solo. The sequencer store publishes
    the audio-derived beat position to Timeline and Piano Roll.
-5. Notation uses the shared composition Transport. The Piano cursor projects the same
-   playback position onto the current score layout and updates independently of the SVG.
-   Measure navigation and Follow Playback use that shared position.
+5. Notation uses the shared composition Transport. Standard, Tablature and Piano map the same
+   source beat through their own layouts. The Notation page owns shared Follow and coordinates
+   reveal decisions. Measure navigation uses one Sequencer Seek and reveals its resulting beat.
+   Score selection uses the existing transient source-note ID and preserves canonical data.
    [ADR-002](decisions/adr-002-playback-editing-policy.md) blocks musical edits during
    initialization and playback. Pause and Stop restore editing, and resume uses the latest
    composition. Navigation, track selection, zoom, and master volume remain available.
