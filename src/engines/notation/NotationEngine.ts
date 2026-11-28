@@ -24,10 +24,14 @@ import { NOTATION_LAYOUT, PIANO_LAYOUT } from './constants';
 import {
   monotoneSourceAnchors,
   type LayoutSnapshot,
+  type LayoutIdentity,
   type MeasureGeometry,
   type SourceAnchor,
   type WrittenAnchor,
 } from './scoreGeometry';
+
+import { memberTargets } from './selectionTargets';
+import { createSingleStaffTimingLayout } from './singleStaffTiming';
 
 export interface NotationRenderOptions {
   score: PreparedScore;
@@ -55,21 +59,24 @@ interface RenderedVoice {
 interface PianoDrawingMeasure {
   staves: [Stave, Stave];
   voices: RenderedVoice[];
-  events: RenderedEvent[];
+  events: (RenderedEvent & { memberSourceIds: readonly string[] })[];
   connectors: { kind: 'brace' | 'singleLeft' | 'singleRight'; element: StaveConnector }[];
 }
 
 function makeNotes(voices: readonly ScoreVoice<ScoreEvent>[], clef: Clef, showCents: boolean) {
-  return voices.map((voice) =>
-    voice.segments.map((event) => ({ event, note: createNote(event, clef, showCents) })),
-  );
+  return voices.map((voice) => voice.segments.map((event) => createNote(event, clef, showCents)));
 }
 
-function createNote(event: ScoreEvent, clef: Clef, showCents: boolean): StaveNote {
-  const pitches = event.notes.map((note) => frequencyToNotationPitch(note.pitch.frequency));
+function createNote(event: ScoreEvent, clef: Clef, showCents: boolean) {
+  const members = event.isRest
+    ? []
+    : event.notes.map((note) => ({
+        sourceId: note.id,
+        pitch: frequencyToNotationPitch(note.pitch.frequency),
+      }));
   const staveNote = new StaveNote({
     clef,
-    keys: event.isRest ? [clef === 'bass' ? 'd/3' : 'b/4'] : pitches.map((pitch) => pitch.key),
+    keys: event.isRest ? [clef === 'bass' ? 'd/3' : 'b/4'] : members.map(({ pitch }) => pitch.key),
     duration: event.duration + (event.isRest ? 'r' : ''),
     dots: event.dots,
   });
@@ -78,7 +85,7 @@ function createNote(event: ScoreEvent, clef: Clef, showCents: boolean): StaveNot
     Dot.buildAndAttach([staveNote], { all: true });
   }
 
-  pitches.forEach((pitch, index) => {
+  members.forEach(({ pitch }, index) => {
     if (pitch.accidental) staveNote.addModifier(new Accidental(pitch.accidental), index);
     if (showCents && Math.abs(pitch.cents) > 0.5) {
       const sign = pitch.cents > 0 ? '+' : '';
@@ -88,7 +95,7 @@ function createNote(event: ScoreEvent, clef: Clef, showCents: boolean): StaveNot
       );
     }
   });
-  return staveNote;
+  return { event, note: staveNote, memberSourceIds: members.map(({ sourceId }) => sourceId) };
 }
 
 function staveFor(
@@ -409,7 +416,12 @@ export class NotationEngine {
     };
   }
 
-  render(container: HTMLDivElement, options: NotationRenderOptions, version = 0) {
+  render(
+    container: HTMLDivElement,
+    options: NotationRenderOptions,
+    version = 0,
+    identity?: LayoutIdentity,
+  ) {
     this.clear(container);
     const renderer = new Renderer(container, Renderer.Backends.SVG);
     const context = renderer.getContext();
@@ -427,24 +439,48 @@ export class NotationEngine {
         for (const { voice, stave } of measure.voices) voice.draw(context, stave);
       }
       drawTies(context, drawing.ties);
-      return { snapshot: drawing.snapshot, diagnostics: drawing.diagnostics };
+      return {
+        snapshot: drawing.snapshot,
+        diagnostics: drawing.diagnostics,
+        timingLayout: undefined,
+        selectionTargets: identity ? drawing.measures.flatMap((measure, index) =>
+          measure.events.flatMap(({ event, note, row, memberSourceIds }) => memberSourceIds.length
+            ? memberTargets(identity, drawing.snapshot.measures[index]!.index, row, event.id,
+                event.voiceId, memberSourceIds, note.getHeadInk())
+            : []),
+        ) : [],
+      };
     }
 
-    const drawing = this.layoutStandard(options, context);
+    const drawing = this.layoutStandard(options, context, identity);
     renderer.resize(drawing.width, drawing.height);
     for (const { stave, voices } of drawing.measures) {
       stave.setContext(context).draw();
       for (const voice of voices) voice.draw(context, stave);
     }
     drawTies(context, drawing.ties);
-    return { snapshot: undefined, diagnostics: drawing.diagnostics };
+    const selectionTargets = identity ? drawing.measures.flatMap(({ index, row, events }) =>
+      events.flatMap(({ event, note, memberSourceIds }) => memberSourceIds.length
+        ? memberTargets(identity, index, row, event.id, event.voiceId, memberSourceIds, note.getHeadInk())
+        : []),
+    ) : [];
+    return {
+      snapshot: undefined,
+      diagnostics: drawing.diagnostics,
+      timingLayout: drawing.timingLayout && { ...drawing.timingLayout, interactionTargets: selectionTargets },
+      selectionTargets,
+    };
   }
 
-  layoutStandard(options: NotationRenderOptions, context?: RenderContext) {
+  layoutStandard(
+    options: NotationRenderOptions,
+    context?: RenderContext,
+    identity?: LayoutIdentity,
+  ) {
     const { padding, firstMeasureWidth, measureWidth, measuresPerRow, staffHeight } =
       NOTATION_LAYOUT;
     const { score, timeSignature: meter, clef = 'treble', showCents = true } = options;
-    const events: RenderedEvent[] = [];
+    const events: (RenderedEvent & { memberSourceIds: readonly string[] })[] = [];
 
     const measures = score.measures.map((measure) => {
       const row = Math.floor(measure.index / measuresPerRow);
@@ -472,15 +508,21 @@ export class NotationEngine {
           );
       }
       for (const group of groups) for (const item of group) events.push({ ...item, staff: 0, row });
-      return { stave, voices };
+      return { index: measure.index, row, stave, voices, events: groups.flat() };
     });
 
+    const width = firstMeasureWidth + (measuresPerRow - 1) * measureWidth + padding * 2;
+    const height = Math.ceil(score.measures.length / measuresPerRow) * staffHeight + padding * 2;
     return {
       measures,
+      events,
+      timingLayout: identity
+        ? createSingleStaffTimingLayout(score, measures, identity, width, height)
+        : undefined,
       ties: buildScoreTies(score.continuities, events),
       diagnostics: score.diagnostics,
-      width: firstMeasureWidth + (measuresPerRow - 1) * measureWidth + padding * 2,
-      height: Math.ceil(score.measures.length / measuresPerRow) * staffHeight + padding * 2,
+      width,
+      height,
     };
   }
 

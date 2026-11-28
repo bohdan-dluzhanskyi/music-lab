@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { DEFAULT_SEARCH_LIMITS } from '@/core/notation/placement';
 import { initializeScoreSearch } from '@/core/notation/score';
 import {
   createScorePreparationSession,
@@ -98,4 +99,43 @@ it('initializes only once for stable input and gives both consumers the same sco
   expect(staff).toBe(tab);
   expect(staff.status).toBe('ready');
   expect(init).toHaveBeenCalledTimes(1);
+});
+
+it('keys requests by track, source collection, effective length and meter', () => {
+  const { session, init } = harness(17);
+  let last = session.request(input);
+  for (const changed of [
+    { ...input, trackId: 'track-b' },
+    { ...input, trackId: 'track-b', notes: [...input.notes] },
+    { ...input, trackId: 'track-b', lengthBeats: 8 },
+    { ...input, timeSignature: [3, 4] as const },
+  ]) {
+    const next = session.request(changed);
+    expect(next).toBeGreaterThan(last);
+    expect(session.request(changed)).toBe(next);
+    expect(session.isCurrent(last)).toBe(false);
+    last = next;
+  }
+  expect(init).toHaveBeenCalledTimes(5);
+});
+
+it('keeps accepted search limits and cooperative default slice behavior', () => {
+  expect(DEFAULT_SEARCH_LIMITS).toEqual({
+    frontier: 256,
+    probesPerMeasure: 32768,
+    probesPerScore: 2_000_000,
+  });
+  const progress = initializeScoreSearch(input.notes, input.lengthBeats, input.timeSignature);
+  const queue: (() => void)[] = [];
+  const session = createScorePreparationSession({
+    schedule: (callback) => queue.push(callback),
+    cancel: () => {},
+    initialize: () => progress,
+  });
+  session.request(input);
+  expect(progress.position).toBe(0);
+  queue.shift()!();
+  expect(progress.position).toBe(2048);
+  expect(session.getSnapshot().status).toBe('preparing');
+  expect(queue).toHaveLength(1);
 });

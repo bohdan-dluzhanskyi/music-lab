@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createScoreCursorMap,
+  createRepresentationLayoutPublisher,
+  createRepresentationLayoutView,
   monotoneSourceAnchors,
   type LayoutSnapshot,
 } from '@/engines/notation/scoreGeometry';
+
+import { sparseNotationLayout, syncLayoutInput } from './fixtures/notationTablatureSync';
 
 const bounds = { left: 0, right: 100, top: 0, bottom: 200 };
 const anchors = [
@@ -113,5 +117,27 @@ describe('score cursor', () => {
       measures: [{ ...measure, anchors: [{ ...anchors[0]!, x: 95 }, anchors[1]!] }],
     });
     expect(map(0.5)).toBeNull();
+  });
+});
+
+describe('owned sparse score coverage', () => {
+  it('looks up keyed measures and does not interpolate across missing coverage', () => {
+    const identity = createRepresentationLayoutPublisher().begin(syncLayoutInput);
+    const view = createRepresentationLayoutView(sparseNotationLayout(identity), identity)!;
+    expect(view.locate(0)?.x).toBe(10);
+    expect(view.locate(1)?.x).toBe(35);
+    expect(view.locate(4)).toBeNull();
+    expect(view.locate(7.99)).toBeNull();
+    expect(view.locate(8)?.measureIndex).toBe(7);
+    expect(view.locate(10)).toMatchObject({ measureIndex: 7, x: 60, sourceBeat: 10 });
+  });
+
+  it('hides the actual boundary without a terminal anchor and preserves earlier monotonicity', () => {
+    const identity = createRepresentationLayoutPublisher().begin(syncLayoutInput);
+    const layout = { ...sparseNotationLayout(identity), playbackEndAnchor: null };
+    const view = createRepresentationLayoutView(layout, identity)!;
+    expect([8, 8.5, 9, 9.5].map((beat) => view.locate(beat)?.x)).toEqual([10, 22.5, 35, 47.5]);
+    expect(view.locate(10)).toBeNull();
+    expect(view.locate(11)).toBeNull();
   });
 });

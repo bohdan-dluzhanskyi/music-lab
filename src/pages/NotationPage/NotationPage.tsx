@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Music } from 'lucide-react';
 
 import type { NoteEvent } from '@/core/types/music.types';
@@ -24,7 +24,9 @@ import { getCompositionLength } from '@/core/composition/composition';
 import { useCompositionStore } from '@/stores/composition.store';
 
 import StaffNotation from '@/features/notation/StaffNotation/StaffNotation';
-import { DEFAULT_FOLLOW_MODE } from '@/features/notation/StaffNotation/scoreFollow';
+import { useScoreReveal } from '@/features/notation/StaffNotation/useScoreReveal';
+import MeasureNavigation from '@/features/notation/StaffNotation/MeasureNavigation';
+import { getBeatsPerMeasure } from '@/core/notation/measures';
 
 import Tablature from '@/features/notation/Tablature/Tablature';
 
@@ -151,7 +153,6 @@ export default function NotationPage() {
   const [maxStretch, setMaxStretch] = useState(4);
   const [splitMidi, setSplitMidi] = useState(DEFAULT_PIANO_SPLIT);
   const [zoom, setZoom] = useState(1);
-  const [followMode, setFollowMode] = useState(DEFAULT_FOLLOW_MODE);
 
   const track =
     composition.tracks.find((item) => item.id === selectedTrackId) ?? composition.tracks[0];
@@ -173,7 +174,11 @@ export default function NotationPage() {
   );
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [numerator, denominator] = timeSignature;
-  const input = trackId && notes ? { trackId, notes, lengthBeats, timeSignature } : null;
+  const input = useMemo(() => trackId && notes
+    ? { trackId, notes, lengthBeats, timeSignature: [numerator, denominator] as const }
+    : null, [trackId, notes, lengthBeats, numerator, denominator]);
+  const page = useRef<HTMLElement>(null);
+  const reveal = useScoreReveal(page, input, mode);
 
   useLayoutEffect(() => session.attach(), [session]);
 
@@ -195,7 +200,7 @@ export default function NotationPage() {
   );
 
   return (
-    <section className="notation-page">
+    <section className="notation-page" ref={page}>
       <header className="notation-page__header">
         <Music size={26} />
 
@@ -316,6 +321,25 @@ export default function NotationPage() {
         </label>
       </div>
 
+      <div className="notation-page__toolbar">
+        <button type="button" aria-label={reveal.follow === 'suspended' ? 'Resume Follow Playback' : 'Follow Playback'}
+          aria-pressed={reveal.follow === 'following'} onClick={reveal.toggleFollow}>
+          {reveal.follow === 'suspended' ? 'Resume Follow Playback' : 'Follow Playback'}
+        </button>
+        <MeasureNavigation enabled={Boolean(track)} length={lengthBeats}
+          beatsPerMeasure={getBeatsPerMeasure(timeSignature)} />
+        {mode === 'both' && (
+          <div role="group" aria-label="Navigation priority">
+            <button type="button" onClick={() => reveal.setPriority('standard')}
+              aria-pressed={reveal.priority === 'standard'}>Prioritize Standard Notation</button>
+            <button type="button" onClick={() => reveal.setPriority('tablature')}
+              aria-pressed={reveal.priority === 'tablature'}>Prioritize Tablature</button>
+          </div>
+        )}
+        <span className="notation-page__reveal-status" role="status">
+          {reveal.unavailable}
+        </span>
+      </div>
       <div className="notation-page__information">
         <span>{composition.bpm} BPM</span>
 
@@ -329,13 +353,15 @@ export default function NotationPage() {
         <p role="status">Preparing score…</p>
       )}
       {track && prepared && <RhythmDiagnostics score={prepared} notes={track.notes} />}
-      {track && prepared && (
+      {track && prepared && requestId !== undefined && (
         <>
           {showStaff && (
             <StaffNotation
               score={prepared}
               isCurrent={isCurrent}
-              follow={{ mode: followMode, setMode: setFollowMode }}
+              trackId={track.id}
+              preparationRequestId={requestId}
+              registerReveal={reveal.register}
               piano={mode === 'piano'}
               splitMidi={splitMidi}
               zoom={zoom}
@@ -347,9 +373,12 @@ export default function NotationPage() {
 
           {showTablature && (
             <Tablature
+              registerReveal={reveal.register}
               notes={track.notes}
               score={prepared}
               isCurrent={isCurrent}
+              trackId={track.id}
+              preparationRequestId={requestId}
               timeSignature={composition.timeSignature}
               tuning={tuning}
               maxStretch={maxStretch}

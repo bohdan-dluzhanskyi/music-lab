@@ -1,0 +1,13 @@
+.notation-passive-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  pointer-events: none;
+
+  line {
+    stroke: #2b6794;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}

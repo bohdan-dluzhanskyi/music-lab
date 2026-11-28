@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   tablatureEngine,
@@ -6,14 +6,27 @@ import {
   type TablatureRenderResult,
 } from '@/engines/notation/TablatureEngine';
 
+import { createRepresentationLayoutPublisher } from '@/engines/notation/scoreGeometry';
+import { registerDrawing, type RegisterRevealLayout } from '../StaffNotation/scoreRevealCoordinator';
+import PassivePlaybackCursor from '../StaffNotation/PassivePlaybackCursor';
+import ScoreSelectionOverlay, { type ScoreSelectionLayout } from '../ScoreSelectionOverlay';
+
 import './Tablature.scss';
 
-type TablatureProps = TablatureRenderOptions & { isCurrent?: () => boolean };
+type TablatureProps = TablatureRenderOptions & {
+  registerReveal: RegisterRevealLayout;
+  isCurrent?: () => boolean;
+  trackId: string;
+  preparationRequestId: number;
+};
 
 export default function Tablature({
+  registerReveal,
   notes,
   score,
   isCurrent,
+  trackId,
+  preparationRequestId,
   timeSignature,
   tuning,
   maxStretch = 4,
@@ -23,7 +36,37 @@ export default function Tablature({
 
   const [error, setError] = useState('');
 
-  const [result, setResult] = useState<TablatureRenderResult | null>(null);
+  const [publisher] = useState(createRepresentationLayoutPublisher);
+  const input = useMemo(
+    () => ({
+      notes,
+      score,
+      timeSignature,
+      tuning,
+      maxStretch,
+      showCents,
+      trackId,
+      preparationRequestId,
+      isCurrent,
+    }),
+    [
+      notes,
+      score,
+      timeSignature,
+      tuning,
+      maxStretch,
+      showCents,
+      trackId,
+      preparationRequestId,
+      isCurrent,
+    ],
+  );
+  const [publication, setPublication] = useState<{
+    input: typeof input;
+    result: TablatureRenderResult;
+    selection?: ScoreSelectionLayout;
+  } | null>(null);
+  const result = publication?.input === input ? publication.result : null;
 
   const [showAlternatives, setShowAlternatives] = useState(false);
 
@@ -32,25 +75,30 @@ export default function Tablature({
 
     if (!container) return;
 
+    const identity = publisher.begin({
+      representation: 'tablature',
+      trackId: input.trackId,
+      preparationRequestId: input.preparationRequestId,
+    });
     const frameId = requestAnimationFrame(() => {
-      if (isCurrent && !isCurrent()) return;
+      if (input.isCurrent && !input.isCurrent()) return;
       try {
-        const rendered = tablatureEngine.render(container, {
-          notes,
-          score,
-          timeSignature,
-          tuning,
-          maxStretch,
-          showCents,
-        });
-
-        if (isCurrent && !isCurrent()) return;
-        setResult(rendered);
+        const rendered = tablatureEngine.render(container, input, identity);
+        if (input.isCurrent && !input.isCurrent()) return;
+        if (rendered.timingLayout && !publisher.publish(rendered.timingLayout)) return;
+        const svg = container.querySelector('svg');
+        const selection = svg && rendered.selectionTargets ? {
+          identity, targets: rendered.selectionTargets, diagnostics: rendered.selectionDiagnostics,
+          sourceDiagnostics: rendered.diagnostics,
+          viewBox: svg.getAttribute('viewBox') ?? '',
+          width: svg.width.baseVal.value, height: svg.height.baseVal.value,
+        } : undefined;
+        setPublication({ input, result: rendered, selection });
         setError('');
       } catch (error) {
         tablatureEngine.clear(container);
 
-        setResult(null);
+        setPublication(null);
 
         setError(error instanceof Error ? error.message : 'Unable to render tablature');
       }
@@ -58,9 +106,19 @@ export default function Tablature({
 
     return () => {
       cancelAnimationFrame(frameId);
+      publisher.invalidate();
       tablatureEngine.clear(container);
     };
-  }, [notes, score, timeSignature, tuning, maxStretch, showCents, isCurrent]);
+  }, [input, publisher]);
+
+  useLayoutEffect(() => {
+    const svg = containerRef.current?.querySelector('svg');
+    const scrollport = svg?.closest<HTMLElement>('.tablature__viewport');
+    const timing = result?.timingLayout;
+    if (!svg || !scrollport || !timing) return;
+    return registerDrawing(registerReveal, 'tablature', timing, svg, scrollport,
+      () => publisher.isCurrent(timing.identity) && (!isCurrent || isCurrent()));
+  }, [result, publisher, registerReveal, isCurrent]);
 
   return (
     <section className="tablature">
@@ -90,7 +148,16 @@ export default function Tablature({
       )}
 
       <div className="tablature__viewport">
-        <div className="tablature__canvas" ref={containerRef} />
+        <div className="tablature__stage">
+          <div className="tablature__canvas" ref={containerRef} />
+          {result?.timingLayout && <PassivePlaybackCursor layout={result.timingLayout} />}
+          {result && publication?.selection && (
+            <ScoreSelectionOverlay key={publication.selection.identity.revision}
+              layout={publication.selection} canvas={containerRef}
+              isCurrent={() => !!publication.selection && publisher.isCurrent(publication.selection.identity) && (!isCurrent || isCurrent())}
+            />
+          )}
+        </div>
       </div>
 
       {showAlternatives && result && (

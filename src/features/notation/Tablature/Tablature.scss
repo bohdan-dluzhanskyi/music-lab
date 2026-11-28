@@ -44,6 +44,10 @@
     border-radius: var(--radius-lg);
   }
 
+  &__stage {
+    position: relative;
+  }
+
   &__canvas {
     width: max-content;
     min-width: 100%;

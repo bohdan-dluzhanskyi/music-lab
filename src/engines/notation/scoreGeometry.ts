@@ -183,3 +183,239 @@ export function createScoreCursorMap(layout: LayoutSnapshot) {
     };
   };
 }
+
+export interface LayoutInput {
+  readonly representation: 'standard' | 'tablature' | 'piano';
+  readonly trackId: string;
+  readonly preparationRequestId: number;
+}
+
+export interface LayoutIdentity extends LayoutInput {
+  readonly owner: symbol;
+  readonly revision: number;
+}
+
+export interface NoteInteractionTarget {
+  readonly identity: LayoutIdentity;
+  readonly measureIndex: number;
+  readonly systemIndex: number;
+  readonly fragmentId: string;
+  readonly voiceId: number;
+  readonly sourceIds: readonly string[];
+  readonly bounds: Readonly<ScoreBounds>;
+  readonly label: string;
+}
+
+export interface RepresentationLayout extends LayoutSnapshot {
+  readonly identity: LayoutIdentity;
+  readonly viewport: {
+    readonly viewBox: readonly [number, number, number, number];
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly playbackEndBeat: number;
+  readonly interactionTargets: readonly NoteInteractionTarget[];
+}
+
+export function matchesLayout(a: LayoutIdentity, b: LayoutIdentity): boolean {
+  return (
+    a.owner === b.owner &&
+    a.revision === b.revision &&
+    a.representation === b.representation &&
+    a.trackId === b.trackId &&
+    a.preparationRequestId === b.preparationRequestId
+  );
+}
+
+export function createRepresentationLayoutPublisher() {
+  const owner = Symbol('notation renderer mount');
+  let revision = 0;
+  let current: LayoutIdentity | undefined;
+  let snapshot: RepresentationLayout | undefined;
+  return {
+    begin(input: LayoutInput): LayoutIdentity {
+      snapshot = undefined;
+      current = Object.freeze({ ...input, owner, revision: ++revision });
+      return current;
+    },
+    invalidate() {
+      current = undefined;
+      snapshot = undefined;
+    },
+    publish(value: RepresentationLayout): boolean {
+      if (!current || value.version !== current.revision || !matchesLayout(value.identity, current))
+        return false;
+      snapshot = value;
+      return true;
+    },
+    read: () => snapshot,
+    isCurrent: (identity: LayoutIdentity) => current !== undefined && matchesLayout(identity, current),
+  };
+}
+
+function finiteBounds({ left, right, top, bottom }: ScoreBounds): boolean {
+  return [left, right, top, bottom].every(Number.isFinite) && left < right && top < bottom;
+}
+
+function uniqueIndexes<T extends { index: number }>(entries: readonly T[]) {
+  const byIndex = new Map<number, T>();
+  const duplicate = new Set<number>();
+  for (const entry of entries) {
+    if (!Number.isSafeInteger(entry.index) || entry.index < 0) continue;
+    if (byIndex.has(entry.index)) duplicate.add(entry.index);
+    byIndex.set(entry.index, entry);
+  }
+  for (const index of duplicate) byIndex.delete(index);
+  return byIndex;
+}
+
+function usableTiming(measure: MeasureGeometry, endBeat: number): boolean {
+  const [start, end] = measure.sourceInterval;
+  const [first, last] = measure.playableInterval;
+  const [firstTick, lastTick] = measure.writtenRange;
+  const { sourceAnchors, anchors } = measure;
+  return (
+    [start, end, first, last, firstTick, lastTick].every(Number.isFinite) &&
+    start >= 0 &&
+    start < end &&
+    start <= first &&
+    first <= last &&
+    last <= Math.min(end, endBeat) &&
+    firstTick < lastTick &&
+    sourceAnchors.length >= 2 &&
+    anchors.length >= 2 &&
+    sourceAnchors[0]!.sourceBeat <= first &&
+    sourceAnchors.at(-1)!.sourceBeat >= last &&
+    anchors[0]!.writtenTick <= sourceAnchors[0]!.writtenTick &&
+    anchors.at(-1)!.writtenTick >= sourceAnchors.at(-1)!.writtenTick &&
+    sourceAnchors.every(
+      (a, i) =>
+        Number.isFinite(a.sourceBeat) &&
+        Number.isFinite(a.writtenTick) &&
+        start <= a.sourceBeat &&
+        a.sourceBeat <= end &&
+        firstTick <= a.writtenTick &&
+        a.writtenTick <= lastTick &&
+        (i === 0 ||
+          (sourceAnchors[i - 1]!.sourceBeat < a.sourceBeat &&
+            sourceAnchors[i - 1]!.writtenTick <= a.writtenTick)),
+    ) &&
+    anchors.every(
+      (a, i) =>
+        a.measureIndex === measure.index &&
+        Number.isFinite(a.x) &&
+        Number.isFinite(a.writtenTick) &&
+        firstTick <= a.writtenTick &&
+        a.writtenTick <= lastTick &&
+        (i === 0 || (anchors[i - 1]!.writtenTick < a.writtenTick && anchors[i - 1]!.x <= a.x)),
+    )
+  );
+}
+
+export function createRepresentationLayoutView(
+  layout: RepresentationLayout,
+  expected: LayoutIdentity,
+) {
+  if (layout.version !== expected.revision || !matchesLayout(layout.identity, expected))
+    return null;
+  const { viewBox, width, height } = layout.viewport;
+  if (
+    ![...viewBox, width, height].every(Number.isFinite) ||
+    Math.min(viewBox[2], viewBox[3], width, height) <= 0
+  )
+    return null;
+
+  const systems = uniqueIndexes(
+    layout.systems.filter((system) => finiteBounds(system.staffBounds)),
+  );
+  const measures = uniqueIndexes(layout.measures);
+  const interactionTargets = layout.interactionTargets.filter(
+    (target) =>
+      matchesLayout(target.identity, expected) &&
+      systems.has(target.systemIndex) &&
+      measures.get(target.measureIndex)?.systemIndex === target.systemIndex &&
+      finiteBounds(target.bounds) &&
+      target.fragmentId.length > 0 &&
+      target.label.trim().length > 0 &&
+      Number.isSafeInteger(target.voiceId) &&
+      target.voiceId >= 0 &&
+      target.sourceIds.length > 0 &&
+      target.sourceIds.every((id) => id.length > 0) &&
+      new Set(target.sourceIds).size === target.sourceIds.length,
+  );
+
+  const endBeat = layout.playbackEndBeat;
+  const candidates = [...measures.values()]
+    .filter((m) => systems.has(m.systemIndex) && usableTiming(m, endBeat))
+    .sort((a, b) => a.playableInterval[0] - b.playableInterval[0]);
+  const coverage: MeasureGeometry[] = [];
+  const endXBySystem = new Map<number, number>();
+  let furthestEnd = -Infinity;
+  for (const [index, measure] of candidates.entries()) {
+    const [start, end] = measure.playableInterval;
+    const overlaps =
+      start < furthestEnd || (candidates[index + 1]?.playableInterval[0] ?? Infinity) < end;
+    furthestEnd = Math.max(furthestEnd, end);
+    const previousX = endXBySystem.get(measure.systemIndex) ?? -Infinity;
+    if (overlaps || measure.anchors[0]!.x < previousX) continue;
+    coverage.push(measure);
+    endXBySystem.set(measure.systemIndex, measure.anchors.at(-1)!.x);
+  }
+  const coveredMeasures = new Map(coverage.map((measure) => [measure.index, measure]));
+
+  return {
+    interactionTargets,
+    locate(beat: number) {
+      if (!Number.isFinite(beat) || !Number.isFinite(endBeat) || endBeat < 0) return null;
+      const sourceBeat = Math.max(0, Math.min(beat, endBeat));
+      const terminal = sourceBeat === endBeat;
+      const anchor = layout.playbackEndAnchor;
+      let measure: MeasureGeometry | undefined;
+      if (terminal) {
+        if (!anchor || anchor.sourceBeat !== endBeat || !Number.isFinite(anchor.x)) return null;
+        measure = coveredMeasures.get(anchor.measureIndex);
+        if (measure?.playableInterval[1] !== endBeat) return null;
+      } else {
+        let low = 0;
+        let high = coverage.length;
+        while (low < high) {
+          const center = (low + high) >>> 1;
+          if (coverage[center]!.playableInterval[1] <= sourceBeat) low = center + 1;
+          else high = center;
+        }
+        measure = coverage[low];
+        if (!measure || sourceBeat < measure.playableInterval[0]) return null;
+      }
+
+      const writtenTick = interpolate(
+        measure.sourceAnchors,
+        sourceBeat,
+        (a) => a.sourceBeat,
+        (a) => a.writtenTick,
+      );
+      const mappedX = interpolate(
+        measure.anchors,
+        writtenTick,
+        (a) => a.writtenTick,
+        (a) => a.x,
+      );
+      if (
+        terminal &&
+        (!Number.isFinite(anchor!.writtenTick) ||
+          anchor!.writtenTick < writtenTick ||
+          anchor!.writtenTick > measure.writtenRange[1] ||
+          anchor!.x < mappedX ||
+          anchor!.x > measure.anchors.at(-1)!.x)
+      )
+        return null;
+      return {
+        sourceBeat,
+        x: terminal ? anchor!.x : mappedX,
+        systemIndex: measure.systemIndex,
+        layoutVersion: layout.version,
+        measureIndex: measure.index,
+        bounds: systems.get(measure.systemIndex)!.staffBounds,
+      };
+    },
+  };
+}

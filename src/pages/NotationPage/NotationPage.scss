@@ -60,6 +60,13 @@
     }
   }
 
+  &__reveal-status {
+    flex-basis: 100%;
+    min-height: 1.4em;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+
   &__toolbar &__checkbox {
     flex-direction: row;
     align-items: center;

@@ -1,16 +1,25 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { notationEngine, type NotationRenderOptions } from '@/engines/notation/NotationEngine';
-import { createScoreLayoutPublisher } from '@/engines/notation/scoreGeometry';
+import {
+  createRepresentationLayoutPublisher,
+  createScoreLayoutPublisher,
+  type RepresentationLayout,
+} from '@/engines/notation/scoreGeometry';
 import type { Diagnostic } from '@/core/types/notation.types';
 
+import { registerDrawing, type RegisterRevealLayout } from './scoreRevealCoordinator';
 import PlaybackCursor, { type ScoreViewport } from './PlaybackCursor';
+import PassivePlaybackCursor from './PassivePlaybackCursor';
+import ScoreSelectionOverlay, { type ScoreSelectionLayout } from '../ScoreSelectionOverlay';
 
 import './StaffNotation.scss';
 
 export default function StaffNotation({
   score,
-  follow,
+  registerReveal,
   isCurrent,
+  trackId,
+  preparationRequestId,
   timeSignature,
   clef = 'treble',
   showCents = true,
@@ -19,11 +28,16 @@ export default function StaffNotation({
   zoom = 1,
 }: NotationRenderOptions & {
   isCurrent?: () => boolean;
-  follow?: Pick<ComponentProps<typeof PlaybackCursor>, 'mode' | 'setMode'>;
+  trackId: string;
+  preparationRequestId: number;
+  registerReveal: RegisterRevealLayout;
 }) {
   const surfaceRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [publisher] = useState(createScoreLayoutPublisher);
+  const [timingPublisher] = useState(createRepresentationLayoutPublisher);
+  const [timing, setTiming] = useState<RepresentationLayout | null>(null);
+  const [selectionLayout, setSelectionLayout] = useState<ScoreSelectionLayout | null>(null);
   const [viewport, setViewport] = useState<ScoreViewport | null>(null);
   const [error, setError] = useState('');
   const [diagnostics, setDiagnostics] = useState<readonly Diagnostic[]>([]);
@@ -37,6 +51,13 @@ export default function StaffNotation({
     let lastWidth = 0;
     const render = () => {
       const version = publisher.begin();
+      const identity = timingPublisher.begin({
+        representation: piano ? 'piano' : 'standard',
+        trackId,
+        preparationRequestId,
+      });
+      setSelectionLayout(null);
+      setTiming(null);
       setViewport(null);
       cancelAnimationFrame(frameId);
       lastWidth = surface.clientWidth;
@@ -56,17 +77,27 @@ export default function StaffNotation({
               availableWidth: lastWidth,
             },
             version,
+            identity,
           );
           if (isCurrent && !isCurrent()) return;
           if (result.snapshot && !publisher.publish(version, result.snapshot)) return;
+          if (result.timingLayout && timingPublisher.publish(result.timingLayout)) {
+            setTiming(result.timingLayout);
+          }
           const svg = container.querySelector('svg');
+          if (svg) {
+            setSelectionLayout({
+              identity, targets: result.selectionTargets, sourceDiagnostics: result.diagnostics,
+              viewBox: svg.getAttribute('viewBox') ?? '',
+              width: svg.width.baseVal.value, height: svg.height.baseVal.value,
+            });
+          }
           if (result.snapshot && svg) {
             setViewport({
               layout: result.snapshot,
               viewBox: svg.getAttribute('viewBox') ?? '',
               width: svg.width.baseVal.value,
               height: svg.height.baseVal.value,
-              scale: zoom,
             });
           }
           setDiagnostics(result.diagnostics);
@@ -91,9 +122,33 @@ export default function StaffNotation({
       observer?.disconnect();
       cancelAnimationFrame(frameId);
       publisher.invalidate();
+      timingPublisher.invalidate();
       notationEngine.clear(container);
     };
-  }, [score, timeSignature, clef, showCents, piano, splitMidi, zoom, publisher, isCurrent]);
+  }, [
+    score,
+    timeSignature,
+    clef,
+    showCents,
+    piano,
+    splitMidi,
+    zoom,
+    publisher,
+    isCurrent,
+    trackId,
+    preparationRequestId,
+    timingPublisher,
+  ]);
+
+  useLayoutEffect(() => {
+    const svg = containerRef.current?.querySelector('svg');
+    const surface = surfaceRef.current;
+    const scoreLayout = piano ? viewport?.layout : timing;
+    const identity = selectionLayout?.identity;
+    if (!svg || !surface || !scoreLayout || !identity) return;
+    return registerDrawing(registerReveal, piano ? 'piano' : 'standard', scoreLayout, svg, surface,
+      () => timingPublisher.isCurrent(identity) && (!isCurrent || isCurrent()));
+  }, [piano, viewport, timing, selectionLayout, timingPublisher, registerReveal, isCurrent]);
 
   const outsideRange = diagnostics.filter((diagnostic) => diagnostic.code === 'piano-range').length;
   const invalidVoices = diagnostics.filter(
@@ -124,10 +179,19 @@ export default function StaffNotation({
         </p>
       )}
       <div className="staff-notation__stage">
-        <div className="staff-notation__canvas" ref={containerRef} />
-        {piano && follow && (
-          <PlaybackCursor viewport={viewport} canvas={containerRef} {...follow} />
-        )}
+        <div className="staff-notation__selection-surface">
+          <div className="staff-notation__canvas" ref={containerRef} />
+          {selectionLayout && (
+            <ScoreSelectionOverlay
+              key={selectionLayout.identity.revision}
+              layout={selectionLayout}
+              canvas={containerRef}
+              isCurrent={() => timingPublisher.isCurrent(selectionLayout.identity) && (!isCurrent || isCurrent())}
+            />
+          )}
+        </div>
+        {!piano && timing && <PassivePlaybackCursor layout={timing} />}
+        {piano && <PlaybackCursor viewport={viewport} />}
       </div>
     </section>
   );

@@ -41,36 +41,6 @@
   flex-direction: column;
 }
 
-.staff-notation__navigation {
-  order: -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-  align-items: center;
-
-  button,
-  select {
-    padding: var(--space-1) var(--space-2);
-    font: inherit;
-    color: inherit;
-    background: #fff;
-    border: 1px solid #a6ada5;
-    border-radius: var(--radius-sm);
-  }
-
-  button[aria-pressed='true'] {
-    background: #dae6da;
-    border-color: #637e65;
-  }
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-}
-
 .staff-notation__cursor {
   position: absolute;
   bottom: 0;
@@ -82,4 +52,8 @@
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
   }
+}
+
+.staff-notation__selection-surface {
+  position: relative;
 }

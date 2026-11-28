@@ -1,0 +1,57 @@
+.score-selection__ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  pointer-events: none;
+
+  rect {
+    fill: transparent;
+    pointer-events: all;
+    cursor: pointer;
+  }
+
+  rect[aria-pressed='true'] {
+    fill: rgb(80 123 85 / 35%);
+    stroke: #3b653d;
+    vector-effect: non-scaling-stroke;
+  }
+
+  rect:focus-visible {
+    outline: 2px dashed #274f70;
+    outline-offset: 2px;
+  }
+}
+
+.score-selection__status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  font-size: var(--font-size-sm);
+  color: inherit;
+}
+
+.score-selection__diagnostics {
+  padding: var(--space-2);
+  font-size: var(--font-size-sm);
+
+  button {
+    margin-inline-end: var(--space-2);
+  }
+}
+
+.score-selection__chooser {
+  position: fixed;
+  z-index: 10;
+  display: grid;
+  gap: var(--space-1);
+  max-width: min(230px, 95vw);
+  max-height: 145px;
+  overflow: auto;
+  padding: var(--space-2);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
