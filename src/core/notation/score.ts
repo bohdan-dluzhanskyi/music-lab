@@ -59,7 +59,7 @@ interface SearchProgress {
 }
 
 const MAX_TABLE_TICKS = 65_536;
-const MAX_MEASURES = 4096;
+export const MAX_SCORE_MEASURES = 4096;
 const MAX_SCORE_TOKENS = 250_000;
 const CLASSES: readonly PreparationClass[] = ['exact', 'optimal', 'bounded', 'partial'];
 
@@ -220,7 +220,7 @@ function* prepare(
 
   const width = meter * TICKS_PER_BEAT;
   const requestedMeasures = Math.max(1, Math.ceil(length / meter));
-  const count = Math.min(requestedMeasures, MAX_MEASURES);
+  const count = Math.min(requestedMeasures, MAX_SCORE_MEASURES);
   if (!Number.isSafeInteger(width) || width > MAX_TABLE_TICKS) {
     for (const note of valid) {
       yield;

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { midiToFrequency } from '@/core/music/frequency';
 import { midiToNote } from '@/core/music/notes';
 
+import { MAX_TIMELINE_DISPLAY_BEATS } from '@/features/composer/timelineDisplay';
 import { getCompositionLength, snapBeat } from '@/core/composition/composition';
 
 import { compositionEditGate } from '@/stores/compositionEditGate';
@@ -36,7 +37,10 @@ export default function PianoRoll() {
 
   const rows = maxMidi - minMidi + 1;
 
-  const beats = Math.ceil(getCompositionLength(composition));
+  const totalBeats = Math.ceil(getCompositionLength(composition));
+  const beats = Math.min(totalBeats, MAX_TIMELINE_DISPLAY_BEATS);
+  const visibleNotes = track.notes.filter(note => note.startBeat < beats &&
+    note.pitch.midi >= minMidi && note.pitch.midi <= maxMidi);
 
   const width = keyWidth + beats * beatWidth;
   const height = rows * rowHeight;
@@ -62,6 +66,9 @@ export default function PianoRoll() {
         </label>
       </header>
 
+      {visibleNotes.length !== track.notes.length &&
+        <p role="status">Some notes fall outside the Piano Roll display range. Their source values are unchanged.</p>}
+      {totalBeats > beats && <p role="status">Showing the first {beats} beats.</p>}
       <div className="piano-roll__viewport">
         <svg
           width={width}
@@ -150,12 +157,12 @@ export default function PianoRoll() {
             />
           ))}
 
-          {track.notes.map((note) => (
+          {visibleNotes.map((note) => (
             <rect
               key={note.id}
               x={keyWidth + note.startBeat * beatWidth}
               y={(maxMidi - note.pitch.midi) * rowHeight + 2}
-              width={Math.max(2, note.durationBeats * beatWidth - 1)}
+              width={Math.max(2, Math.min(note.durationBeats, beats - note.startBeat) * beatWidth - 1)}
               height={rowHeight - 4}
               rx={3}
               fill={track.color}
@@ -181,14 +188,14 @@ export default function PianoRoll() {
             </rect>
           ))}
 
-          <line
+          {position <= beats && <line
             x1={keyWidth + position * beatWidth}
             x2={keyWidth + position * beatWidth}
             y1={0}
             y2={height}
             stroke="var(--color-text)"
             pointerEvents="none"
-          />
+          />}
         </svg>
       </div>
 

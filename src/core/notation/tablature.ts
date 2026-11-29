@@ -1,6 +1,6 @@
 import type { NoteEvent } from '@/core/types/music.types';
 
-import type { InstrumentTuning, TablatureNote } from '@/core/types/notation.types';
+import type { FretPosition, InstrumentTuning, TablatureNote } from '@/core/types/notation.types';
 
 import type { PreparedScore } from './score';
 
@@ -17,6 +17,7 @@ export function prepareTablature(
   notes: readonly NoteEvent[],
   tuning: InstrumentTuning,
   maxStretch = 4,
+  requested?: {noteId: string; position: Pick<FretPosition, 'string' | 'fret'>},
 ): TablatureGroup[] {
   const groups = new Map<number, NoteEvent[]>();
 
@@ -57,6 +58,7 @@ export function prepareTablature(
         maxResults: 10,
         occupiedStrings,
         heldFrets,
+        required: groupNotes.some(note => note.id === requested?.noteId) ? requested : undefined,
       });
 
       const best = alternatives[0];
@@ -110,4 +112,18 @@ export function prepareTablatureScore(
       })),
     })),
   };
+}
+
+export function scoreFretMidi(tuning: InstrumentTuning, string: number, fret: number): number | undefined {
+  if (!Number.isInteger(string) || string < 1 || string > tuning.strings.length ||
+    !Number.isInteger(fret) || fret < 0 || fret > tuning.maxFret) return undefined;
+  return tuning.strings[tuning.strings.length - string]! + fret;
+}
+
+export function canAssignScoreFret(
+  notes: readonly NoteEvent[], note: NoteEvent, tuning: InstrumentTuning, position: Pick<FretPosition, 'string' | 'fret'>, maxStretch: number,
+): boolean {
+  if (scoreFretMidi(tuning, position.string, position.fret) === undefined) return false;
+  const context = [...notes.filter(other => other.id !== note.id && other.startBeat <= note.startBeat), note];
+  return prepareTablature(context, tuning, maxStretch, { noteId: note.id, position }).at(-1)?.playable ?? false;
 }

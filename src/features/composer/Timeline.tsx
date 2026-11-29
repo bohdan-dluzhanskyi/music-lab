@@ -1,3 +1,4 @@
+import { MAX_TIMELINE_DISPLAY_BEATS } from './timelineDisplay';
 import { useCompositionStore } from '@/stores/composition.store';
 import { useSequencerStore } from '@/stores/sequencer.store';
 
@@ -14,7 +15,8 @@ export default function Timeline() {
   const rowHeight = 132;
   const headerHeight = 28;
 
-  const beats = Math.ceil(getCompositionLength(composition));
+  const totalBeats = Math.ceil(getCompositionLength(composition));
+  const beats = Math.min(totalBeats, MAX_TIMELINE_DISPLAY_BEATS);
 
   const width = beats * beatWidth;
 
@@ -24,6 +26,7 @@ export default function Timeline() {
 
   return (
     <section className="composer-timeline">
+      {totalBeats > beats && <p role="status">Showing the first {beats} beats.</p>}
       <svg
         width={width}
         height={height}
@@ -72,12 +75,12 @@ export default function Timeline() {
                 stroke="var(--color-border)"
               />
 
-              {track.notes.map((note) => (
+              {track.notes.filter(note => note.startBeat < beats).map((note) => (
                 <rect
                   key={note.id}
                   x={note.startBeat * beatWidth}
                   y={y + 12 + (11 - (((note.pitch.midi % 12) + 12) % 12)) * 8}
-                  width={Math.max(2, note.durationBeats * beatWidth - 1)}
+                  width={Math.max(2, Math.min(note.durationBeats, beats - note.startBeat) * beatWidth - 1)}
                   height={6}
                   rx={2}
                   fill={track.color}
@@ -89,7 +92,7 @@ export default function Timeline() {
           );
         })}
 
-        <line
+        {position <= beats && <line
           x1={position * beatWidth}
           x2={position * beatWidth}
           y1={0}
@@ -97,7 +100,7 @@ export default function Timeline() {
           stroke="var(--color-text)"
           strokeWidth={1.5}
           pointerEvents="none"
-        />
+        />}
       </svg>
     </section>
   );

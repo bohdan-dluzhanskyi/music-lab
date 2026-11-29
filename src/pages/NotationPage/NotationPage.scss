@@ -182,3 +182,25 @@
     color: var(--color-text);
   }
 }
+
+.score-note-inspector {
+  align-items: end;
+
+  h2, p, output {
+    flex-basis: 100%;
+  }
+
+  input:not([type='checkbox']) {
+    width: 10rem;
+    padding: var(--space-2);
+    color: var(--color-text);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}

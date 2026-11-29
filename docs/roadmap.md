@@ -1,6 +1,6 @@
 # Music Lab roadmap
 
-Stages 01–11E are complete, for a total of **15 of 22 stages**. Stage **11F** is next. The first four
+Stages 01–11F are complete, for a total of **16 of 22 stages**. Stage **12** is next. The first four
 stage labels describe a sequence of capabilities whose commits span several stages.
 The completion criteria below describe how to verify each capability today or accept a
 planned stage. They are documentation proposals and do not reconstruct past acceptance
@@ -29,6 +29,7 @@ specifications establish detailed requirements. See [architecture](architecture.
 | 11C · Tablature Engine & Chord Fingering | Render tablature and offer fingering alternatives with constraints and diagnostics. | 11A, 11B | Playable groups use available strings and respect the declared span. Unplayable events are reported. | Implemented |
 | 11D · Piano Grand Staff & Sequencer Synchronization | Deliver aligned piano staves, shared derived rhythm with deviation diagnostics, source-linked ties across systems, and score navigation with Follow Playback. Share the composition Transport, isolate cursor updates, and gate editing during playback and startup. | 10, 11B | [Final verification](../specs/001-piano-grand-staff/verification.md#t042t045-final-technical-verification) records 45/45 tasks, 22/22 acceptance scenarios and 7/7 criteria, including offline production and owner listening. | Completed |
 | 11E · Standard Notation & Tablature Synchronization | Synchronize source-time cursors, source-note selection, measure navigation, and shared Follow across Standard and Tablature. Preserve cross-view selection and unplayable-event diagnostics. | 11C, 11D | [Final verification](../specs/002-notation-tablature-sync/verification.md#final-acceptance-run-t023t027) records 27/27 tasks, 11/11 requirements, 14/14 scenarios and 5/5 criteria, including offline production and owner listening. | Completed |
+| 11F · Interactive Score Editing | Deliver guarded single-event insertion, update and deletion, exact pitch and timing, contextual fingering diagnostics, Undo/Redo and explicit audition. [Acceptance](../specs/003-interactive-score-editing/verification.md) passed 31/31 tasks, 15/15 requirements, 23/23 scenarios, 6/6 criteria, 287 tests and 8/8 owner checks. |
 
 The repository audit recorded 186 passing Vitest tests across 10 files, successful ESLint and
 TypeScript runs, and a successful production build with a large-chunk warning. That baseline
@@ -38,7 +39,6 @@ primarily covers domain code. It does not establish browser rendering or audio a
 
 | Stage | Goal and scope | Dependencies | Proposed completion criteria | Status |
 | --- | --- | --- | --- | --- |
-| 11F · Interactive Score Editing | Apply supported score and tablature edits to the canonical composition. | 10, 11E | Supported edits, undo, redo, and validation remain consistent across views. Unsupported edits receive a clear diagnostic. | Planned |
 | 12 · Project Storage, Import & Export | Introduce a versioned local project format and supported file exchange. | 10, canonical event contracts from 11A–11F | Verify offline round trips, migration, corrupted-input handling, and external format loss. Verify both tempo choices from [ADR-004](decisions/adr-004-mathematics-transfer-tempo.md) and specify versioned provenance with stage 14. | Planned |
 | 13 · Musical & Mathematical Analyzer | Compute and report musical and mathematical descriptors for existing works. | 07, 10, 12 | Reference scores produce verifiable outputs with documented units, assumptions, and limits. Users can analyze supported imported works. | Planned |
 | 14 · Scientific Experiments Laboratory | Record protocols, parameters, seeds, comparison conditions, and results. | 09, 12, 13 | A saved experiment reproduces outputs within declared tolerances. Manual edits preserve the original generation record per [ADR-005](decisions/adr-005-generation-provenance.md). | Planned |

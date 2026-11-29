@@ -12,6 +12,7 @@ import {
 } from '@/core/composition/composition';
 
 import { frequencyToPitch } from '@/core/music/notes';
+import { validateScoreValues, type ScoreValues } from '@/core/composition/scoreEdit';
 import { compositionEditGate } from './compositionEditGate';
 
 type TrackPatch = Partial<Omit<Track, 'id' | 'notes'>>;
@@ -22,6 +23,16 @@ interface NotePatch {
   durationBeats?: number;
   velocity?: number;
 }
+
+type ScoreEditCommand = {
+  composition: Composition;
+  trackId: string;
+  current: () => boolean;
+} & ({ kind: 'insert'; values: ScoreValues } |
+  { kind: 'update'; id: string; values: ScoreValues } |
+  { kind: 'delete'; id: string });
+
+export type ScoreEditResult = 'applied' | 'unchanged' | 'invalid' | 'locked' | 'stale';
 
 interface CompositionState {
   composition: Composition;
@@ -40,6 +51,8 @@ interface CompositionState {
   addTrack: () => void;
   removeTrack: (id: string) => void;
   updateTrack: (id: string, patch: TrackPatch) => void;
+
+  applyScoreEdit: (command: ScoreEditCommand) => ScoreEditResult;
 
   addNote: (trackId: string, frequency: number, startBeat: number, durationBeats?: number) => void;
 
@@ -158,6 +171,43 @@ export const useCompositionStore = create<CompositionState>()(
             ...patch,
             volume: Math.max(0, Math.min(1, patch.volume ?? track.volume)),
           }));
+        },
+
+        applyScoreEdit: command => {
+          if (compositionEditGate.isLocked()) return 'locked';
+          const state = get();
+          if (state.composition !== command.composition || state.selectedTrackId !== command.trackId || !command.current()) return 'stale';
+          const track = state.composition.tracks.find(item => item.id === command.trackId);
+          if (!track) return 'stale';
+          const note = command.kind === 'insert' ? undefined : track.notes.find(item => item.id === command.id);
+          if (command.kind !== 'insert' && (!note || state.selectedNoteId !== note.id)) return 'stale';
+          if (command.kind !== 'delete' && validateScoreValues(command.values)) return 'invalid';
+
+          let notes: NoteEvent[];
+          let selectedNoteId: string | null = null;
+          if (command.kind === 'insert') {
+            const { frequency, startBeat, durationBeats, velocity } = command.values;
+            const created = createCompositionNote(track.id, frequency, startBeat, durationBeats, velocity);
+            notes = [...track.notes, created];
+            selectedNoteId = created.id;
+          } else if (command.kind === 'delete') {
+            notes = track.notes.filter(item => item.id !== command.id);
+          } else {
+            const { frequency, startBeat, durationBeats, velocity } = command.values;
+            const original = note!;
+            if (frequency === original.pitch.frequency && startBeat === original.startBeat &&
+              durationBeats === original.durationBeats && velocity === original.velocity) return 'unchanged';
+            const pitch = frequency === original.pitch.frequency ? original.pitch : frequencyToPitch(frequency);
+            notes = track.notes.map(item => item === original ? { ...original, pitch, startBeat, durationBeats, velocity } : item);
+            selectedNoteId = original.id;
+          }
+          set({
+            composition: { ...state.composition, tracks: state.composition.tracks.map(item => item === track ? { ...track, notes } : item) },
+            past: [...state.past, state.composition].slice(-HISTORY_LIMIT),
+            future: [],
+            selectedNoteId,
+          });
+          return 'applied';
         },
 
         addNote: (trackId, frequency, startBeat, durationBeats = 0.5) => {

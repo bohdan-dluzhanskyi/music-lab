@@ -28,6 +28,12 @@ class AudioEngine implements AudioEngineContract {
 
   private generation = 0;
 
+  private ownedTone: {
+    owner: symbol;
+    synth?: Tone.Synth;
+    timer?: ReturnType<typeof setTimeout>;
+  } | undefined;
+
   async initialize(): Promise<void> {
     if (this.synth) return;
 
@@ -103,6 +109,40 @@ class AudioEngine implements AudioEngineContract {
     this.synth?.triggerAttackRelease(frequency, duration, Tone.now(), clampVolume(velocity));
   }
 
+  async playOwnedTone(owner: symbol, frequency: number, allowed: () => boolean): Promise<void> {
+    if (!isAudioFrequency(frequency) || !allowed()) return;
+    this.cancelOwnedTone();
+    const request: NonNullable<AudioEngine['ownedTone']> = { owner };
+    this.ownedTone = request;
+    try {
+      await this.initialize();
+      if (this.ownedTone !== request || !allowed() || !this.masterGain) return;
+      const release = 0.08;
+      const duration = 0.25;
+      request.synth = new Tone.Synth({
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.01, decay: 0.05, sustain: 0.6, release },
+      }).connect(this.masterGain);
+      request.synth.triggerAttackRelease(frequency, duration, Tone.now(), 0.7);
+      request.timer = setTimeout(() => {
+        if (this.ownedTone === request) this.cancelOwnedTone(owner);
+      }, (duration + release + 0.1) * 1000);
+    } catch (error) {
+      if (this.ownedTone === request) this.cancelOwnedTone(owner);
+      throw error;
+    } finally {
+      if (this.ownedTone === request && !request.synth) this.ownedTone = undefined;
+    }
+  }
+
+  cancelOwnedTone(owner?: symbol): void {
+    const request = this.ownedTone;
+    if (!request || (owner !== undefined && request.owner !== owner)) return;
+    this.ownedTone = undefined;
+    if (request.timer !== undefined) clearTimeout(request.timer);
+    request.synth?.dispose();
+  }
+
   async playChord(frequencies: number[], duration = 1, velocity = 0.6): Promise<void> {
     if (
       frequencies.length === 0 ||
@@ -142,6 +182,7 @@ class AudioEngine implements AudioEngineContract {
 
   stopAll(): void {
     this.generation += 1;
+    this.cancelOwnedTone();
 
     this.synth?.releaseAll();
   }

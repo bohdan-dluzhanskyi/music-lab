@@ -30,6 +30,9 @@ import { getBeatsPerMeasure } from '@/core/notation/measures';
 
 import Tablature from '@/features/notation/Tablature/Tablature';
 
+import ScoreNoteInspector from '@/features/notation/ScoreNoteInspector';
+import { useScoreEditor } from '@/features/notation/useScoreEditor';
+
 import './NotationPage.scss';
 
 const MODES: {
@@ -63,9 +66,11 @@ function beat(value: number, signed = false) {
 function RhythmDiagnostics({
   score,
   notes,
+  selectSource,
 }: {
   score: PreparedScore;
   notes: readonly NoteEvent[];
+  selectSource: (id: string) => void;
 }) {
   const { classification, certificationEvidence, diagnostics } = score;
   const label =
@@ -121,6 +126,12 @@ function RhythmDiagnostics({
                   <dd>{beat(timing.deviations.durationBeats, true)}</dd>
                 </dl>
               )}
+              {code === 'omitted-event' && scope.sourceNoteIds.flatMap(id => {
+                const candidate = byId.get(id);
+                return candidate ? [<button key={id} type="button" onClick={() => selectSource(id)}>
+                  Select source {candidate.pitch.note}{candidate.pitch.octave} at beat {beat(candidate.startBeat)}
+                </button>] : [];
+              })}
               {code === 'omitted-event' && source && (
                 <p>
                   Original duration {beat(source.durationBeats)} beats. Written fragment
@@ -179,6 +190,7 @@ export default function NotationPage() {
     : null, [trackId, notes, lengthBeats, numerator, denominator]);
   const page = useRef<HTMLElement>(null);
   const reveal = useScoreReveal(page, input, mode);
+  const editor = useScoreEditor(page, reveal.register, mode, tuning, maxStretch, lengthBeats);
 
   useLayoutEffect(() => session.attach(), [session]);
 
@@ -200,7 +212,7 @@ export default function NotationPage() {
   );
 
   return (
-    <section className="notation-page" ref={page}>
+    <section className="notation-page" ref={page} onPointerDownCapture={editor.onPointerDown}>
       <header className="notation-page__header">
         <Music size={26} />
 
@@ -220,7 +232,7 @@ export default function NotationPage() {
             type="button"
             className={mode === item.value ? 'is-active' : ''}
             aria-pressed={mode === item.value}
-            onClick={() => setMode(item.value)}
+            onClick={() => { if (mode !== item.value) editor.invalidate(); setMode(item.value); }}
           >
             {item.label}
           </button>
@@ -257,7 +269,7 @@ export default function NotationPage() {
               Instrument
               <select
                 value={tuningId}
-                onChange={(event) => setTuningId(event.target.value as TuningId)}
+                onChange={(event) => { editor.invalidate(); setTuningId(event.target.value as TuningId); }}
               >
                 {Object.entries(INSTRUMENT_TUNINGS).map(([id, item]) => (
                   <option key={id} value={id}>
@@ -340,6 +352,22 @@ export default function NotationPage() {
           {reveal.unavailable}
         </span>
       </div>
+      <div className="notation-page__toolbar" aria-label="Score editing">
+        <button type="button" data-score-edit-open disabled={!editor.selected || editor.locked || !editor.hasTrack}
+          onClick={() => editor.open('update')}>Edit selected note</button>
+        <button type="button" disabled={editor.locked || !editor.hasTrack}
+          onClick={() => editor.open('insert')}>Insert by exact beat</button>
+        <button type="button" aria-pressed={editor.placing} disabled={editor.locked || !editor.hasTrack}
+          onClick={editor.togglePlacement}>{editor.placing ? 'Cancel score placement' : 'Place note on score'}</button>
+        <button type="button" disabled={editor.locked || !editor.canUndo} onClick={() => useCompositionStore.getState().undo()}>Undo</button>
+        <button type="button" disabled={editor.locked || !editor.canRedo} onClick={() => useCompositionStore.getState().redo()}>Redo</button>
+        <span role="status">{editor.message || (!editor.hasTrack ? 'Select a track to edit.' :
+          editor.placing ? 'Choose a playable beat on the score.' : '')}</span>
+      </div>
+      {editor.draft && <ScoreNoteInspector key={editor.draft.key}
+        note={editor.draft.note} beat={editor.draft.beat}
+        tuning={showTablature ? tuning : undefined} current={!editor.stale && !editor.locked}
+        apply={editor.apply} cancel={editor.close} audition={editor.audition} />}
       <div className="notation-page__information">
         <span>{composition.bpm} BPM</span>
 
@@ -352,7 +380,7 @@ export default function NotationPage() {
       {track && (!current || current.status === 'preparing') && (
         <p role="status">Preparing score…</p>
       )}
-      {track && prepared && <RhythmDiagnostics score={prepared} notes={track.notes} />}
+      {track && prepared && <RhythmDiagnostics score={prepared} notes={track.notes} selectSource={useCompositionStore.getState().selectNote} />}
       {track && prepared && requestId !== undefined && (
         <>
           {showStaff && (
@@ -361,7 +389,7 @@ export default function NotationPage() {
               isCurrent={isCurrent}
               trackId={track.id}
               preparationRequestId={requestId}
-              registerReveal={reveal.register}
+              registerReveal={editor.register}
               piano={mode === 'piano'}
               splitMidi={splitMidi}
               zoom={zoom}
@@ -373,7 +401,7 @@ export default function NotationPage() {
 
           {showTablature && (
             <Tablature
-              registerReveal={reveal.register}
+              registerReveal={editor.register}
               notes={track.notes}
               score={prepared}
               isCurrent={isCurrent}

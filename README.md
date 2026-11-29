@@ -13,7 +13,7 @@ exploring acoustics and musical theory, and investigating the patterns that give
 - Shared composition playback from Notation, with synchronized Standard, Tablature and Piano cursors, measure navigation, and Follow Playback.
 - Source-note selection across notation and Piano Roll, including unplayable tablature diagnostics.
 
-The current app runs in a browser. Stage 11E is complete. Interactive Score Editing (11F) is next. File exchange, musical analysis, experiment records, realistic instruments, and Tauri
+The current app runs in a browser. Interactive Score Editing (11F) is complete. The next stage is Project Storage, Import and Export (12). File exchange, musical analysis, experiment records, realistic instruments, and Tauri
 packaging remain planned. See the [roadmap](docs/roadmap.md).
 
 ## Run locally
@@ -57,6 +57,12 @@ navigation. Tonal is declared in the manifest and has no current application imp
 | [.specify](.specify), [.agents/skills](.agents/skills) | Spec Kit configuration, templates, and Codex skills |
 
 ## Documentation and development
+
+Stage 11F adds accessible, single-event score editing in Standard, Tablature,
+Both and Piano Grand Staff. The shared inspector applies exact canonical
+updates with Undo/Redo and explicit audition. The final run passed all 287
+tests, and the owner passed all eight listening checks. See the
+[11F verification](specs/003-interactive-score-editing/verification.md).
 
 - [Vision](docs/vision.md)
 - [Architecture](docs/architecture.md)

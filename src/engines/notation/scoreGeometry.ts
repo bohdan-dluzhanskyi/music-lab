@@ -419,3 +419,47 @@ export function createRepresentationLayoutView(
     },
   };
 }
+
+function preimage(points: readonly (readonly [number, number])[], lower: number, upper: number) {
+  let first = Infinity;
+  let last = -Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const [a, fa] = points[i - 1]!;
+    const [b, fb] = points[i]!;
+    if (upper < fa || lower > fb) continue;
+    const invert = (value: number) => value === fa ? a : value === fb ? b : a + (b - a) * ((value - fa) / (fb - fa));
+    first = Math.min(first, fa === fb ? a : invert(Math.max(fa, lower)));
+    last = Math.max(last, fa === fb ? b : invert(Math.min(fb, upper)));
+  }
+  return first <= last ? [first, last] as const : undefined;
+}
+
+/** Invert the bounded score-time mapping without using cursor clamping. */
+export function locateInsertionBeat(layout: LayoutSnapshot, x: number, y: number, end: number): number | undefined {
+  if (![x, y, end].every(Number.isFinite)) return undefined;
+  const measures = uniqueIndexes(layout.measures);
+  const candidates = new Set<number>();
+  for (const measure of measures.values()) {
+    if (x < measure.contentLeft || x > measure.contentRight || y < measure.top || y > measure.bottom) continue;
+    if (!usableTiming(measure, end)) continue;
+    const [start, finish] = measure.playableInterval;
+    if ([...measures.values()].some(other => other !== measure &&
+      other.playableInterval[0] < finish && other.playableInterval[1] > start)) return undefined;
+    const terminal = layout.playbackEndAnchor;
+    const last = finish === end;
+    if (last && terminal?.measureIndex === measure.index && x > terminal.x) continue;
+    const ticks = preimage(measure.anchors.map(a => [a.writtenTick, a.x]), x, x);
+    const beats = ticks && preimage(measure.sourceAnchors.map(a => [a.sourceBeat, a.writtenTick]), ...ticks);
+    if (beats) {
+      const from = Math.max(start, beats[0]);
+      const to = Math.min(finish, beats[1]);
+      if (from < to) return undefined;
+      if (from === to && (from !== end || (terminal?.measureIndex === measure.index && terminal.sourceBeat === end && terminal.x === x))) {
+        candidates.add(from);
+      }
+    }
+    if (last && terminal?.measureIndex === measure.index && terminal.sourceBeat === end &&
+      terminal.x === x && terminal.writtenTick >= measure.writtenRange[0] && terminal.writtenTick <= measure.writtenRange[1]) candidates.add(end);
+  }
+  return candidates.size === 1 ? candidates.values().next().value : undefined;
+}

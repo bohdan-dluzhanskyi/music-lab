@@ -1,3 +1,4 @@
+import { validateNoteValues } from './scoreEdit';
 import type { Composition, Track, ScheduledNote } from '@/core/types/composition.types';
 
 import type { NoteEvent } from '@/core/types/music.types';
@@ -49,18 +50,7 @@ export function createCompositionNote(
   durationBeats = 0.5,
   velocity = 0.7,
 ): NoteEvent {
-  if (
-    !Number.isFinite(frequency) ||
-    frequency < 20 ||
-    frequency > 20000 ||
-    !Number.isFinite(startBeat) ||
-    startBeat < 0 ||
-    !Number.isFinite(durationBeats) ||
-    durationBeats <= 0 ||
-    !Number.isFinite(velocity) ||
-    velocity < 0 ||
-    velocity > 1
-  ) {
+  if (validateNoteValues({ frequency, startBeat, durationBeats, velocity })) {
     throw new RangeError('Invalid note parameters');
   }
 

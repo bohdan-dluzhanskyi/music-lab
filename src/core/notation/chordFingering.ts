@@ -10,6 +10,7 @@ export interface ChordFingeringOptions {
   previousFret?: number;
   occupiedStrings?: readonly number[];
   heldFrets?: readonly number[];
+  required?: { noteId: string; position: Pick<FretPosition, 'string' | 'fret'> };
 }
 
 export interface ChordFingering {
@@ -64,6 +65,7 @@ export function findChordFingerings(
     previousFret = 0,
     occupiedStrings = [],
     heldFrets = [],
+    required,
   } = options;
 
   if (
@@ -85,7 +87,10 @@ export function findChordFingerings(
     .map((note, index) => ({
       index,
       positions: getFretPositions(note.pitch.midi, tuning).filter(
-        (position) => !usedStrings.has(position.string),
+        (position) => !usedStrings.has(position.string) && (
+          required?.noteId !== note.id ||
+          (required.position.string === position.string && required.position.fret === position.fret)
+        ),
       ),
     }))
     .sort((a, b) => a.positions.length - b.positions.length);
