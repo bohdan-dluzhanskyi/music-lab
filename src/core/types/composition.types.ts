@@ -1,5 +1,6 @@
 import type { NoteEvent } from './music.types';
 import type { SynthSettings } from './audio.types';
+import type { GenerationRecord } from './provenance.types';
 
 export interface Track {
   id: string;
@@ -21,6 +22,7 @@ export interface Composition {
   timeSignature: [number, number];
   lengthBeats: number;
   tracks: Track[];
+  provenance?: readonly GenerationRecord[];
 }
 
 export type PlaybackStatus = 'stopped' | 'initializing' | 'playing' | 'paused';

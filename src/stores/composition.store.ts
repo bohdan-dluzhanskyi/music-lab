@@ -4,6 +4,7 @@ import { createCompositionStorage } from '@/engines/storage/compositionStorage';
 
 import type { Composition, Track } from '@/core/types/composition.types';
 
+import { createGenerationRecord, type GenerationRecordInput } from '@/core/provenance/generationRecord';
 import type { NoteEvent } from '@/core/types/music.types';
 
 import {
@@ -15,6 +16,8 @@ import {
 import { frequencyToPitch } from '@/core/music/notes';
 import { validateScoreValues, type ScoreValues } from '@/core/composition/scoreEdit';
 import { compositionEditGate } from './compositionEditGate';
+
+export type GenerationTransfer = Pick<GenerationRecordInput, 'sourceSequenceId' | 'generatedAt' | 'parameters'>;
 
 type TrackPatch = Partial<Omit<Track, 'id' | 'notes'>>;
 
@@ -61,7 +64,7 @@ interface CompositionState {
 
   removeNote: (trackId: string, noteId: string) => void;
 
-  importSequence: (notes: readonly NoteEvent[], name?: string, totalBeats?: number) => void;
+  importSequence: (notes: readonly NoteEvent[], name?: string, totalBeats?: number, bpm?: number, generation?: GenerationTransfer) => void;
 
   undo: () => void;
   redo: () => void;
@@ -265,11 +268,15 @@ export const useCompositionStore = create<CompositionState>()(
           set({ selectedNoteId: null });
         },
 
-        importSequence: (notes, name = 'Mathematics', totalBeats = 0) => {
+        importSequence: (notes, name = 'Mathematics', totalBeats = 0, bpm, generation) => {
           if (compositionEditGate.isLocked()) return;
 
           const composition = get().composition;
           const track = createTrack(composition.tracks.length);
+
+          if (bpm !== undefined && (!Number.isFinite(bpm) || bpm < 20 || bpm > 300)) return;
+          if (!Number.isFinite(totalBeats) || totalBeats < 0) return;
+          if (notes.some((note) => validateScoreValues({ ...note, frequency: note.pitch.frequency }))) return;
 
           track.name = name;
 
@@ -283,8 +290,22 @@ export const useCompositionStore = create<CompositionState>()(
             ),
           );
 
+          const record = generation ? createGenerationRecord({
+            ...generation,
+            id: crypto.randomUUID(),
+            totalBeats,
+            targetTrackId: track.id,
+            transferTempo: bpm === undefined ? 'keep' : 'generator',
+            compositionBpmBefore: composition.bpm,
+            compositionBpmAfter: bpm ?? composition.bpm,
+            sourceNotes: notes,
+            targetNotes: track.notes,
+          }) : undefined;
+
           commit({
             ...composition,
+            ...(record ? { provenance: [...(composition.provenance ?? []), record] } : {}),
+            bpm: bpm ?? composition.bpm,
             lengthBeats: Math.max(composition.lengthBeats, totalBeats),
             tracks: [...composition.tracks, track],
           });

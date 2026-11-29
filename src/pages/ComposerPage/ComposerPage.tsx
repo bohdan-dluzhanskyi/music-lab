@@ -12,6 +12,8 @@ import { isCompositionPlaybackActive, useSequencerStore } from '@/stores/sequenc
 import MidiExchange from '@/features/midi/MidiExchange';
 import MusicXmlExchange from '@/features/musicxml/MusicXmlExchange';
 
+import GenerationProvenance from '@/features/provenance/GenerationProvenance';
+
 import './ComposerPage.scss';
 
 export default function ComposerPage() {
@@ -79,6 +81,8 @@ export default function ComposerPage() {
         <PianoRoll />
         <NoteInspector />
       </div>
+
+      <GenerationProvenance />
 
       {error && <p role="alert">{error}</p>}
     </section>

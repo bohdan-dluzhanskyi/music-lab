@@ -1,3 +1,4 @@
+import { validateProvenance } from '@/core/provenance/validateProvenance';
 import { frequencyToPitch } from '@/core/music/notes';
 import { MAX_HARMONICS } from '@/engines/audio/constants';
 
@@ -510,6 +511,10 @@ export function validateProjectComposition(
     );
 
     return createResult(issues);
+  }
+
+  if (value.provenance !== undefined) {
+    for (const issue of validateProvenance(value.provenance)) issues.push(issue);
   }
 
   const trackIds = new Set<string>();

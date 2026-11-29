@@ -25,8 +25,11 @@ import { useProjectStore } from '@/stores/project.store';
 
 import SequencePreview from '@/features/mathematics/SequencePreview';
 
-import { transferSequence } from '@/features/mathematics/transferSequence';
+import { transferSequence, type TransferTempo } from '@/features/mathematics/transferSequence';
 import { isCompositionPlaybackActive, useSequencerStore } from '@/stores/sequencer.store';
+
+import type { GenerationParametersV1 } from '@/core/types/provenance.types';
+import { useCompositionStore } from '@/stores/composition.store';
 
 import './MathematicsPage.scss';
 
@@ -85,11 +88,19 @@ export default function MathematicsPage() {
 
   const navigate = useNavigate();
   const editingLocked = useSequencerStore(isCompositionPlaybackActive);
+  const compositionBpm = useCompositionStore((state) => state.composition.bpm);
+  const [transferTempo, setTransferTempo] = useState<TransferTempo>('keep');
 
   const durationBeats = 0.5;
   const totalBeats = count * durationBeats;
 
-  const sequence = useMemo(() => {
+  const generated = useMemo(() => {
+    const parameters: GenerationParametersV1 = {
+      generator, algorithmVersion: 1, reference, count, foldOctaves: true,
+      period, logisticRate, logisticSeed: 0.37, classicalPattern: [...classicalPattern],
+      mathematicalWeight: weight / 100, quantize, scale, rhythmEnabled,
+      rhythmSteps: 16, pulses, rotation, durationBeats, velocity: 0.7, bpm,
+    };
     const mathematical = generateFrequencies({
       type: generator,
       reference,
@@ -97,6 +108,7 @@ export default function MathematicsPage() {
       foldOctaves: true,
       period,
       logisticRate,
+      logisticSeed: parameters.logisticSeed,
     });
 
     const classical = Array.from(
@@ -112,11 +124,12 @@ export default function MathematicsPage() {
 
     const rhythm = rhythmEnabled ? generateEuclideanRhythm(16, pulses, rotation) : undefined;
 
-    return createNoteSequence(frequencies, {
-      durationBeats,
-      velocity: 0.7,
-      rhythm,
-    });
+    return {
+      sequence: createNoteSequence(frequencies, { durationBeats, velocity: parameters.velocity, rhythm }),
+      parameters,
+      sourceSequenceId: crypto.randomUUID(),
+      generatedAt: new Date().toISOString(),
+    };
   }, [
     generator,
     reference,
@@ -129,7 +142,9 @@ export default function MathematicsPage() {
     rotation,
     period,
     logisticRate,
+    bpm,
   ]);
+  const sequence = generated.sequence;
 
   function stopPlayback() {
     playbackId.current += 1;
@@ -258,7 +273,11 @@ export default function MathematicsPage() {
   }
 
   function sendToComposer() {
-    transferSequence(sequence, `${generator} — ${weight}%`, totalBeats, bpm, navigate);
+    transferSequence(sequence, `${generator} — ${weight}%`, totalBeats, bpm, navigate, transferTempo, {
+      sourceSequenceId: generated.sourceSequenceId,
+      generatedAt: generated.generatedAt,
+      parameters: generated.parameters,
+    });
   }
 
   return (
@@ -350,6 +369,21 @@ export default function MathematicsPage() {
             <h2>Sequence Preview</h2>
 
             <SequencePreview notes={sequence} totalBeats={totalBeats} />
+
+            <label>
+              Transfer tempo
+              <select
+                value={transferTempo}
+                disabled={editingLocked || isPlaying}
+                onChange={(event) => setTransferTempo(event.target.value === 'generator' ? 'generator' : 'keep')}
+              >
+                <option value="keep">Keep composition tempo ({compositionBpm} BPM)</option>
+                <option value="generator">Use generator tempo ({bpm} BPM)</option>
+              </select>
+              {transferTempo === 'generator'
+                ? 'Generator tempo will apply to all composition tracks.'
+                : 'Existing composition tempo will remain unchanged.'}
+            </label>
 
             <div className="math-actions">
               <button disabled={isPlaying || !sequence.length} onClick={handlePlay}>
