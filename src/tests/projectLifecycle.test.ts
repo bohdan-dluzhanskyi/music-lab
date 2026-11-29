@@ -1,3 +1,5 @@
+import { applyMusicXmlImport, musicXmlFileName, summarizeMusicXmlExport } from '@/features/musicxml/musicXmlExchangeActions';
+import { exportMusicXml } from '@/core/musicxml/musicXmlExport';
 import { applyMidiImport, summarizeMidiExport, midiFileName } from "@/features/midi/midiExchangeActions";
 import { exportMidi } from "@/core/midi/midiExport";
 
@@ -388,5 +390,33 @@ describe('MIDI exchange integration', () => {
   it('normalizes MIDI file names', () => {
     expect(midiFileName('Test: A.MIDI')).toBe('Test_ A.mid');
     expect(midiFileName('')).toBe('Composition.mid');
+  });
+});
+
+
+describe('MusicXML exchange integration', () => {
+  it('retains project identity and settings', () => {
+    const before = captureCurrentProject();
+    const incoming = createFixture().composition;
+    expect(applyMusicXmlImport({ composition: incoming, report: { version: '4.0', noteCount: 1, warnings: [] } }, getProjectSnapshot()).status).toBe('applied');
+    expect(captureCurrentProject().composition).toEqual({ ...incoming, id: before.composition.id });
+    expect(captureCurrentProject().settings).toEqual(before.settings);
+  });
+  it('rejects stale import', () => {
+    const snapshot = getProjectSnapshot();
+    useCompositionStore.getState().setName('Later edit');
+    expect(applyMusicXmlImport({ composition: createFixture().composition, report: { version: '4.0', noteCount: 1, warnings: [] } }, snapshot).status).toBe('stale');
+    expect(captureCurrentProject().composition.name).toBe('Later edit');
+  });
+  it('summarizes export without mutation', () => {
+    const composition = createFixture().composition;
+    const before = structuredClone(composition);
+    const { report } = exportMusicXml(composition);
+    expect(summarizeMusicXmlExport(report)).toEqual({ exported: 1, pitch: Math.abs(report.notes[0]!.errorCents), onset: Math.abs(report.notes[0]!.onsetErrorBeats), duration: Math.abs(report.notes[0]!.durationErrorBeats) });
+    expect(composition).toEqual(before);
+  });
+  it('normalizes file names', () => {
+    expect(musicXmlFileName('Test: A.XML')).toBe('Test_ A.musicxml');
+    expect(musicXmlFileName('')).toBe('Composition.musicxml');
   });
 });

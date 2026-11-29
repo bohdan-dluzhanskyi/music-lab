@@ -10,6 +10,7 @@ import { useCompositionStore } from '@/stores/composition.store';
 import { isCompositionPlaybackActive, useSequencerStore } from '@/stores/sequencer.store';
 
 import MidiExchange from '@/features/midi/MidiExchange';
+import MusicXmlExchange from '@/features/musicxml/MusicXmlExchange';
 
 import './ComposerPage.scss';
 
@@ -67,6 +68,7 @@ export default function ComposerPage() {
       </header>
 
       <MidiExchange />
+      <MusicXmlExchange />
 
       <div className="composer-page__arrangement">
         <TrackList />
