@@ -1,3 +1,5 @@
+import { validateProjectDocument, type ProjectValidationIssue } from './projectValidation';
+
 import type { Composition } from '@/core/types/composition.types';
 
 import {
@@ -41,4 +43,20 @@ export function serializeProjectDocument(
     },
     2,
   );
+}
+
+export type ProjectParseResult =
+  | { valid: true; document: ProjectDocument }
+  | { valid: false; issues: ProjectValidationIssue[] };
+
+export function parseProjectDocument(text: string): ProjectParseResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { valid: false, issues: [{ path: '$', message: 'Invalid JSON' }] };
+  }
+  const result = validateProjectDocument(value);
+  if (!result.valid) return result;
+  return { valid: true, document: value as ProjectDocument };
 }
