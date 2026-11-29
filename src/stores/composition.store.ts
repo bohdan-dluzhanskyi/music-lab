@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createCompositionStorage } from '@/engines/storage/compositionStorage';
 
 import type { Composition, Track } from '@/core/types/composition.types';
 
@@ -69,6 +70,7 @@ interface CompositionState {
 
 const HISTORY_LIMIT = 100;
 const initial = createComposition();
+export const compositionStorage = createCompositionStorage(() => localStorage);
 
 export const useCompositionStore = create<CompositionState>()(
   persist(
@@ -344,6 +346,7 @@ export const useCompositionStore = create<CompositionState>()(
     {
       name: 'music-lab-composition-v1',
       version: 1,
+      storage: compositionStorage,
 
       partialize: (state) => ({
         composition: state.composition,
