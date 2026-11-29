@@ -1,3 +1,5 @@
+import { applyMidiImport, summarizeMidiExport, midiFileName } from "@/features/midi/midiExchangeActions";
+import { exportMidi } from "@/core/midi/midiExport";
 
 import {
   beforeEach,
@@ -351,5 +353,40 @@ describe('Project lifecycle', () => {
     expect(
       useCompositionStore.getState().selectedTrackId,
     ).toBeNull();
+  });
+});
+
+describe('MIDI exchange integration', () => {
+  it('replaces score data but retains project identity and settings', () => {
+    const before = captureCurrentProject();
+    const incoming = createFixture().composition;
+    const result = applyMidiImport({ composition: incoming, report: { format: 1, ppq: 960, noteCount: 1, warnings: [] } }, getProjectSnapshot());
+    expect(result.status).toBe('applied');
+    expect(captureCurrentProject().composition).toEqual({ ...incoming, id: before.composition.id });
+    expect(captureCurrentProject().settings).toEqual(before.settings);
+  });
+
+  it('rejects a stale MIDI preview', () => {
+    const snapshot = getProjectSnapshot();
+    useCompositionStore.getState().setName('Later edit');
+    const result = applyMidiImport({ composition: createFixture().composition, report: { format: 1, ppq: 960, noteCount: 1, warnings: [] } }, snapshot);
+    expect(result.status).toBe('stale');
+    expect(captureCurrentProject().composition.name).toBe('Later edit');
+  });
+
+  it('summarizes the actual export report without mutating the score', () => {
+    const composition = createFixture().composition;
+    const before = structuredClone(composition);
+    const result = exportMidi(composition);
+    const summary = summarizeMidiExport(result.report);
+    expect(summary.exported).toBe(1);
+    expect(summary.omitted).toBe(0);
+    expect(summary.pitch).toBe(Math.abs(result.report.notes[0]!.pitch.errorCents));
+    expect(composition).toEqual(before);
+  });
+
+  it('normalizes MIDI file names', () => {
+    expect(midiFileName('Test: A.MIDI')).toBe('Test_ A.mid');
+    expect(midiFileName('')).toBe('Composition.mid');
   });
 });

@@ -9,6 +9,8 @@ import NoteInspector from '@/features/piano-roll/NoteInspector';
 import { useCompositionStore } from '@/stores/composition.store';
 import { isCompositionPlaybackActive, useSequencerStore } from '@/stores/sequencer.store';
 
+import MidiExchange from '@/features/midi/MidiExchange';
+
 import './ComposerPage.scss';
 
 export default function ComposerPage() {
@@ -63,6 +65,8 @@ export default function ComposerPage() {
           </label>
         </div>
       </header>
+
+      <MidiExchange />
 
       <div className="composer-page__arrangement">
         <TrackList />
