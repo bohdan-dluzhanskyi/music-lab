@@ -2,16 +2,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
 
   min-height: var(--header-height);
-  padding: 0 var(--space-5);
+  padding: var(--space-2) var(--space-5);
 
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 
   &__location,
-  &__project {
+  &__project,
+  &__actions {
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -20,6 +22,7 @@
   &__location {
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
+    white-space: nowrap;
 
     strong {
       color: var(--color-text);
@@ -28,10 +31,12 @@
   }
 
   &__project {
+    min-width: 0;
     color: var(--color-text-secondary);
 
     input {
       width: 170px;
+      min-width: 0;
       padding: var(--space-1) var(--space-2);
 
       background: transparent;
@@ -45,6 +50,113 @@
       &:focus {
         border-color: var(--color-border);
       }
+
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+  }
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+
+    color: var(--color-success);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    &--dirty {
+      color: var(--color-warning);
+    }
+  }
+
+  &__actions {
+    flex-wrap: wrap;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+
+      min-height: 30px;
+      padding: var(--space-1) var(--space-2);
+
+      background: transparent;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-sm);
+      white-space: nowrap;
+
+      cursor: pointer;
+
+      transition:
+        background var(--transition),
+        color var(--transition),
+        border-color var(--transition);
+
+      &:hover:not(:disabled) {
+        background: var(--color-accent-muted);
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+      }
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  &__message {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+
+    flex: 1 0 100%;
+    min-width: 0;
+
+    padding: var(--space-2) var(--space-3);
+
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+
+    span {
+      min-width: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 120px;
+      overflow: auto;
+    }
+
+    button {
+      flex-shrink: 0;
+      background: transparent;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      font-size: var(--font-size-lg);
+    }
+
+    &--error {
+      color: var(--color-error);
+      border-color: var(--color-error);
     }
   }
 }
