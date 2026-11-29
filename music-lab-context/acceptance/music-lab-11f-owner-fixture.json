@@ -1,0 +1,140 @@
+{
+  "state": {
+    "composition": {
+      "id": "11f-fixture",
+      "name": "11F Editing",
+      "version": 1,
+      "bpm": 120,
+      "timeSignature": [4, 4],
+      "lengthBeats": 32,
+      "tracks": [
+        {
+          "id": "score",
+          "name": "Editing track",
+          "notes": [
+            {
+              "id": "micro",
+              "trackId": "score",
+              "pitch": {
+                "frequency": 447,
+                "midi": 69.2732556919039,
+                "note": "A",
+                "octave": 4,
+                "cents": 27.325569190389842
+              },
+              "startBeat": 0.1375,
+              "durationBeats": 0.3333333333333333,
+              "velocity": 0.63
+            },
+            {
+              "id": "tied",
+              "trackId": "score",
+              "pitch": { "frequency": 440, "midi": 69, "note": "A", "octave": 4, "cents": 0 },
+              "startBeat": 11,
+              "durationBeats": 3,
+              "velocity": 0.63
+            },
+            {
+              "id": "low",
+              "trackId": "score",
+              "pitch": {
+                "frequency": 22,
+                "midi": 17.136862861351645,
+                "note": "F",
+                "octave": 0,
+                "cents": 13.686286135164494
+              },
+              "startBeat": 8,
+              "durationBeats": 1,
+              "velocity": 0.63
+            },
+            {
+              "id": "unison-a",
+              "trackId": "score",
+              "pitch": { "frequency": 440, "midi": 69, "note": "A", "octave": 4, "cents": 0 },
+              "startBeat": 4,
+              "durationBeats": 1,
+              "velocity": 0.63
+            },
+            {
+              "id": "unison-b",
+              "trackId": "score",
+              "pitch": { "frequency": 440, "midi": 69, "note": "A", "octave": 4, "cents": 0 },
+              "startBeat": 4,
+              "durationBeats": 1,
+              "velocity": 0.63
+            },
+            {
+              "id": "member",
+              "trackId": "score",
+              "pitch": {
+                "frequency": 659.255,
+                "midi": 75.9999970108838,
+                "note": "E",
+                "octave": 5,
+                "cents": -0.0002989116197227304
+              },
+              "startBeat": 4,
+              "durationBeats": 1,
+              "velocity": 0.63
+            }
+          ],
+          "color": "#91a894",
+          "instrumentId": "synth",
+          "volume": 0.5,
+          "muted": false,
+          "solo": false,
+          "synth": {
+            "waveform": "sine",
+            "mode": "oscillator",
+            "harmonicCount": 8,
+            "envelope": { "attack": 0.02, "decay": 0.1, "sustain": 0.6, "release": 0.06 }
+          }
+        },
+        {
+          "id": "empty",
+          "name": "Empty track",
+          "notes": [],
+          "color": "#91a894",
+          "instrumentId": "synth",
+          "volume": 0.5,
+          "muted": false,
+          "solo": false,
+          "synth": {
+            "waveform": "sine",
+            "mode": "oscillator",
+            "harmonicCount": 8,
+            "envelope": { "attack": 0.02, "decay": 0.1, "sustain": 0.6, "release": 0.06 }
+          }
+        },
+        {
+          "id": "held",
+          "name": "Bass 110 Hz",
+          "notes": [
+            {
+              "id": "held",
+              "trackId": "held",
+              "pitch": { "frequency": 110, "midi": 45, "note": "A", "octave": 2, "cents": 0 },
+              "startBeat": 0,
+              "durationBeats": 16,
+              "velocity": 0.45
+            }
+          ],
+          "color": "#91a894",
+          "instrumentId": "synth",
+          "volume": 0.5,
+          "muted": false,
+          "solo": false,
+          "synth": {
+            "waveform": "sine",
+            "mode": "oscillator",
+            "harmonicCount": 8,
+            "envelope": { "attack": 0.02, "decay": 0.1, "sustain": 0.6, "release": 0.06 }
+          }
+        }
+      ]
+    },
+    "selectedTrackId": "score"
+  },
+  "version": 1
+}
